@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>5-Axis Backplotter - Kinematics & Tools</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&family=Orbitron:wght@500;800&display=swap');
+
+:root {
+  /* DARK THEME (DEFAULT) */
+  --bg:      #04080d;
+  --surface: #080f18;
+  --panel:   #090e18;
+  --border:  #14283f;
+  --border2: #1e3a58;
+  --accent:  #00c8f0;
+  --rapid:   #ff2d55;
+  --cut:     #00e87a;
+  --arc:     #c87dff;
+  --text:    #9abfd8;
+  --texthi:  #d0eaf8;
+  --dim:     #304a62;
+  --dro:     #00ffaa;
+  --error:   #ff003c;
+  --gold:    #f0c040;
+}
+
+[data-theme="light"] {
+  /* LIGHT / HIGH-CONTRAST THEME */
+  --bg:      #e2e8f0;
+  --surface: #f8fafc;
+  --panel:   #ffffff;
+  --border:  #cbd5e1;
+  --border2: #94a3b8;
+  --accent:  #0284c7;
+  --rapid:   #e11d48;
+  --cut:     #16a34a;
+  --arc:     #9333ea;
+  --text:    #475569;
+  --texthi:  #0f172a;
+  --dim:     #64748b;
+  --dro:     #059669;
+  --error:   #dc2626;
+  --gold:    #ca8a04;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+body{
+  background:var(--bg); color:var(--text);
+  font-family:'JetBrains Mono',monospace; font-size:11px;
+  height:100vh; overflow:hidden; display:flex; flex-direction:column;
+  transition: background 0.3s, color 0.3s;
+}
+
+/* HEADER */
+#hdr{
+  height:40px; background:var(--surface);
+  border-bottom:1px solid var(--border2); display:flex; align-items:center; justify-content: space-between;
+  padding:0 14px; flex-shrink:0; position:relative; overflow:hidden;
+}
+#hdr::after{
+  content:''; position:absolute; bottom:0;left:0;right:0; height:1px;
+  background:linear-gradient(90deg,transparent 0%,var(--accent) 30%, transparent 100%);
+}
+.logo{ font-family:'Orbitron',monospace; font-weight:800; font-size:15px; letter-spacing:4px; color:var(--accent); }
+
+/* LAYOUT */
+#body{display:flex;flex:1;overflow:hidden; flex-direction: column;}
+#main-view {display:flex;flex:1;overflow:hidden;}
+
+/* PANELS */
+.panel {
+  width:240px; background:var(--panel); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; overflow-y:auto; flex-shrink:0;
+}
+.panel-right { width:260px; border-left:1px solid var(--border); border-right: none; }
+
+.ptitle{
+  font-family:'Orbitron',monospace; font-size:9px; letter-spacing:2px; color:var(--accent);
+  padding:7px 10px; border-bottom:1px solid var(--border); background:rgba(0,200,240,.03);
+  display: flex; justify-content: space-between; align-items: center;
+}
+
+/* DROP ZONE */
+#drop-zone{
+  margin:10px; border:2px dashed var(--border2); padding:20px 10px;
+  text-align:center; cursor:pointer; background:rgba(128,128,128,.1); transition:0.2s;
+}
+#drop-zone:hover{ border-color:var(--accent); background:rgba(0,200,240,.06); }
+#file-input{display:none}
+
+/* BRANDING */
+#drop-brand {
+  display: flex; align-items: center; gap: 10px; padding: 12px; margin: 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  text-decoration: none; color: var(--text); transition: all 0.2s ease;
+  margin-top: auto; 
+}
+#drop-brand:hover { border-color: var(--accent); background: rgba(0, 200, 240, 0.05); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.drop-brand-avatar img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); }
+#drop-brand-text { display: flex; flex-direction: column; }
+.db-name { font-weight: bold; color: var(--texthi); font-size: 12px; margin-bottom: 2px; }
+.db-sub { font-size: 10px; color: var(--dim); }
+.db-li { font-size: 9px; font-weight: bold; color: var(--accent); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* VIEWPORT */
+#vp-wrap{ flex:1; position:relative; overflow:hidden; cursor: crosshair; }
+#vp{ display:block; width:100%; height:100%; }
+
+/* STATS & DRO */
+.stat-box { padding: 10px; border-bottom: 1px solid var(--border); }
+.srow { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid var(--border); font-size:11px; }
+.slabel { color:var(--dim); font-weight: bold; }
+.sval { color:var(--texthi); text-align:right; }
+.legend-color { display:inline-block; width:8px; height:8px; margin-right:5px; border-radius:2px; }
+
+/* DIGITAL READOUT (DRO) */
+.dro-box { background: var(--surface); border: 1px solid var(--border); padding: 10px; margin: 10px; border-radius: 4px; }
+.dro-row { display:flex; justify-content:space-between; align-items: center; padding: 2px 0; }
+.dro-axis { font-size: 14px; color: var(--dim); font-weight: 800; width: 20px;}
+.dro-val { font-size: 16px; color: var(--dro); font-weight: 700; font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; transition: color 0.1s; }
+.dro-split { height: 1px; background: var(--border); margin: 8px 0; }
+.dro-fs { color: var(--gold); }
+.dro-error { color: var(--error) !important; text-shadow: 0 0 8px rgba(255,0,60,0.6) !important; }
+
+/* MANUAL JOG */
+.jog-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.jog-row input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+.jog-row input[type=number] { width: 55px; background: var(--bg); color: var(--texthi); border: 1px solid var(--border); border-radius: 2px; font-family: monospace; text-align: right; padding: 3px;}
+
+/* PLAYBACK CONTROLS */
+#playback-bar {
+  height: 50px; background: var(--panel); border-top: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 20px; gap: 15px;
+}
+button {
+  background: var(--surface); color: var(--texthi); border: 1px solid var(--border2);
+  padding: 6px 12px; border-radius: 4px; cursor: pointer; font-family: inherit; font-weight: bold;
+  transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+button:hover { background: var(--border2); color: #fff; }
+button:active { background: var(--accent); color: #fff; border-color: var(--accent); }
+#timeline { flex: 1; cursor: pointer; accent-color: var(--accent); }
+.control-group { display: flex; align-items: center; gap: 10px; }
+
+/* SETTINGS MODAL */
+#modal-overlay {
+    display: none; position: fixed; top:0; left:0; right:0; bottom:0;
+    background: rgba(0,0,0,0.85); z-index: 1000; justify-content: center; align-items: center;
+}
+#modal {
+    background: var(--panel); border: 1px solid var(--border2); width: 850px;
+    border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column;
+}
+.modal-hdr { font-family: 'Orbitron', monospace; color: var(--accent); font-size: 14px; padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;}
+.modal-body { display: flex; height: 500px; }
+.modal-col { flex: 1; padding: 20px; overflow-y: auto; }
+.modal-col:first-child { border-right: 1px solid var(--border); background: rgba(128,128,128,0.05); }
+.form-group { display: flex; justify-content: space-between; margin-bottom: 8px; align-items: center; }
+.form-group label { color: var(--dim); font-weight: bold; }
+.form-group input, .form-group select { 
+    background: var(--surface); border: 1px solid var(--border); color: var(--texthi); 
+    padding: 4px 8px; font-family: 'JetBrains Mono', monospace; width: 80px; text-align: right; border-radius: 2px;
+}
+.form-section { margin-top: 15px; margin-bottom: 10px; color: var(--texthi); font-weight: bold; font-size: 10px; letter-spacing: 1px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.tool-row { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; background: rgba(128,128,128,0.05); padding: 8px; border-radius: 4px; position: relative;}
+.tool-id { font-family: 'Orbitron', monospace; color: var(--gold); font-size: 13px; width: 100px; font-weight: bold;}
+.tool-match { font-size: 9px; color: var(--cut); position: absolute; right: 10px; top: 11px; }
+.tool-nomatch { font-size: 9px; color: var(--rapid); position: absolute; right: 10px; top: 11px; }
+.tool-inputs { display: flex; gap: 8px; font-size: 10px; align-items: center; }
+.tool-inputs input { width: 50px !important; padding: 2px 4px !important; font-size: 11px;}
+.tool-hdr { font-weight: bold; color: var(--accent); font-size: 9px; letter-spacing: 1px;}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="logo" data-i18n="app_title">BACKPLOT PRO + MACHINE PROFILER</div>
+  <div style="display:flex; gap:10px; align-items:center;">
+      <select id="lang-select" style="background:var(--surface); color:var(--texthi); border:1px solid var(--border); border-radius:3px; padding:2px 5px; font-family:inherit;">
+          <option value="en">🇬🇧 EN</option>
+          <option value="fr">🇫🇷 FR</option>
+      </select>
+      <button id="btn-theme" style="padding: 4px 8px; font-size: 11px;">🌗 <span data-i18n="contrast">CONTRAST</span></button>
+      <button id="btn-config" style="padding: 4px 8px; font-size: 11px;">⚙️ <span data-i18n="config_btn">CONFIGURATION</span></button>
+  </div>
+</div>
+
+<div id="body">
+  <div id="main-view">
+    <div class="panel">
+      <div class="ptitle" data-i18n="load_file">▸ LOAD FILE</div>
+      <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div style="font-size:24px;margin-bottom:5px;">📂</div>
+        <div style="color:var(--texthi);margin-bottom:3px" data-i18n="click_drop">Click or Drop File</div>
+        <div style="font-size:9px;color:var(--dim)">.MPF · .NC · .TXT</div>
+      </div>
+      <input type="file" id="file-input" accept=".mpf,.nc,.tap,.gcode,.cnc,.txt">
+
+      <div class="ptitle" data-i18n="path_legend">▸ PATH LEGEND</div>
+      <div class="stat-box">
+        <div class="srow"><span class="slabel"><span class="legend-color" style="background:var(--rapid);"></span><span data-i18n="rapid">G0 (Rapid)</span></span></div>
+        <div class="srow"><span class="slabel"><span class="legend-color" style="background:var(--cut);"></span><span data-i18n="feed">G1 (Feed)</span></span></div>
+        <div class="srow"><span class="slabel"><span class="legend-color" style="background:var(--arc);"></span><span data-i18n="arc">G2/G3 (Arc)</span></span></div>
+      </div>
+      
+      <div class="ptitle" data-i18n="file_stats">▸ FILE STATS</div>
+      <div class="stat-box">
+        <div class="srow"><span class="slabel" data-i18n="file">FILE</span> <span class="sval" id="s-file" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span></div>
+        <div class="srow"><span class="slabel" data-i18n="lines">LINES</span> <span class="sval" id="s-lines">—</span></div>
+        <div class="srow"><span class="slabel" data-i18n="tools">TOOLS</span> <span class="sval" id="s-tools">0</span></div>
+        <div class="srow"><span class="slabel" data-i18n="status">STATUS</span> <span class="sval" id="s-status" style="color:var(--accent)" data-i18n="idle">IDLE</span></div>
+      </div>
+
+      <a id="drop-brand" href="https://www.linkedin.com/in/brahimbenchakroun/" target="_blank" rel="noopener">
+          <div class="drop-brand-avatar">
+              <img src="https://drive.google.com/thumbnail?id=1UkkYmh32VDUhWrhYdWNTRwZM2WDNIHJ_&amp;sz=w800" alt="Brahim Ben Chakroun">
+          </div>
+          <div id="drop-brand-text">
+              <span class="db-name">Brahim Ben Chakroun</span>
+              <span class="db-sub">Manufacturing engineer</span>
+              <span class="db-li">LinkedIn Profile</span>
+          </div>
+      </a>
+
+    </div>
+
+    <div id="vp-wrap">
+      <canvas id="vp"></canvas>
+    </div>
+
+    <div class="panel panel-right">
+      <div class="ptitle" data-i18n="live_dro">▸ LIVE CONTROLLER DRO</div>
+      <div class="dro-box">
+        <div class="dro-row"><span class="dro-axis">X</span> <span class="dro-val" id="dro-x">0.000</span></div>
+        <div class="dro-row"><span class="dro-axis">Y</span> <span class="dro-val" id="dro-y">0.000</span></div>
+        <div class="dro-row"><span class="dro-axis">Z</span> <span class="dro-val" id="dro-z">0.000</span></div>
+        <div class="dro-split"></div>
+        <div class="dro-row"><span class="dro-axis">A</span> <span class="dro-val" id="dro-a">0.000</span></div>
+        <div class="dro-row"><span class="dro-axis">B</span> <span class="dro-val" id="dro-b">0.000</span></div>
+        <div class="dro-row"><span class="dro-axis">C</span> <span class="dro-val" id="dro-c">0.000</span></div>
+        <div class="dro-split"></div>
+        <div class="dro-row"><span class="dro-axis">F</span> <span class="dro-val dro-fs" id="dro-f">0</span></div>
+        <div class="dro-row"><span class="dro-axis">S</span> <span class="dro-val dro-fs" id="dro-s">0</span></div>
+        <div class="dro-row" style="margin-top:10px"><span class="dro-axis" style="color:var(--gold)">T</span> <span class="dro-val" id="dro-t" style="color:var(--gold); font-size: 14px;">--</span></div>
+      </div>
+
+      <div class="ptitle" data-i18n="manual_jog">▸ MANUAL JOG</div>
+      <div class="dro-box">
+        <div class="jog-row"><span class="dro-axis">X</span> <input type="range" id="jog-x" min="-1000" max="1000" step="0.1" value="0"> <input type="number" id="jog-x-val" step="1" value="0"></div>
+        <div class="jog-row"><span class="dro-axis">Y</span> <input type="range" id="jog-y" min="-1000" max="1000" step="0.1" value="0"> <input type="number" id="jog-y-val" step="1" value="0"></div>
+        <div class="jog-row"><span class="dro-axis">Z</span> <input type="range" id="jog-z" min="-500" max="1500" step="0.1" value="0"> <input type="number" id="jog-z-val" step="1" value="0"></div>
+        <div class="dro-split"></div>
+        <div class="jog-row"><span class="dro-axis">A</span> <input type="range" id="jog-a" step="0.1" value="0"> <input type="number" id="jog-a-val" step="1" value="0"></div>
+        <div class="jog-row"><span class="dro-axis">B</span> <input type="range" id="jog-b" step="0.1" value="0"> <input type="number" id="jog-b-val" step="1" value="0"></div>
+        <div class="jog-row"><span class="dro-axis">C</span> <input type="range" id="jog-c" step="0.1" value="0"> <input type="number" id="jog-c-val" step="1" value="0"></div>
+        <button id="btn-jog-reset" style="width:100%; margin-top: 10px; font-size: 10px;" data-i18n="zero_axes">⌖ ZERO AXES</button>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="playback-bar">
+    <div class="control-group">
+      <button id="btn-play">▶ <span data-i18n="play">PLAY</span></button>
+      <button id="btn-pause">⏸ <span data-i18n="pause">PAUSE</span></button>
+      <button id="btn-reset">⏹ <span data-i18n="reset">RESET</span></button>
+    </div>
+    <input type="range" id="timeline" min="0" max="100" value="0" step="0.1">
+    <div class="control-group">
+      <span class="slabel" data-i18n="speed">SPEED</span>
+      <input type="range" id="speed-slider" min="1" max="100" value="20">
+    </div>
+  </div>
+</div>
+
+<div id="modal-overlay">
+    <div id="modal">
+        <div class="modal-hdr">
+            <span data-i18n="modal_title">MACHINE KINEMATICS & TOOL CONFIGURATION</span>
+            <div style="display: flex; gap: 10px;">
+                <button id="btn-import-profile" style="font-size: 10px; padding: 4px 10px; border-color:var(--cut); color:var(--cut);">📂 <span data-i18n="import_btn">IMPORT PROFILE</span></button>
+                <button id="btn-export-profile" style="font-size: 10px; padding: 4px 10px; border-color:var(--gold); color:var(--gold);">💾 <span data-i18n="export_btn">EXPORT PROFILE</span></button>
+                <input type="file" id="profile-input" accept=".json" style="display:none;">
+            </div>
+        </div>
+        <div class="modal-body">
+            
+            <div class="modal-col">
+                <div class="form-section" data-i18n="dyn_map">DYNAMIC KINEMATIC MAPPING</div>
+                <div class="form-group" style="background: rgba(128,128,128,0.1); padding: 10px; border: 1px solid var(--border); border-radius: 4px;">
+                    <label style="color:var(--accent)" data-i18n="pri_swivel">Primary Swivel (Base)</label>
+                    <div style="display: flex; gap: 5px; align-items: center;">
+                        <span data-i18n="axis">Axis:</span> <select id="cfg-pri-let" style="width:50px"><option value="a">A</option><option value="b">B</option><option value="c" selected>C</option></select>
+                        <span data-i18n="around">Around:</span> <select id="cfg-pri-vec" style="width:50px"><option value="x">X</option><option value="y">Y</option><option value="z" selected>Z</option></select>
+                    </div>
+                </div>
+                <div class="form-group" style="background: rgba(128,128,128,0.1); padding: 10px; border: 1px solid var(--border); border-radius: 4px;">
+                    <label style="color:var(--rapid)" data-i18n="sec_tilt">Secondary Tilt (Fork)</label>
+                    <div style="display: flex; gap: 5px; align-items: center;">
+                        <span data-i18n="axis">Axis:</span> <select id="cfg-sec-let" style="width:50px"><option value="a" selected>A</option><option value="b">B</option><option value="c">C</option></select>
+                        <span data-i18n="around">Around:</span> <select id="cfg-sec-vec" style="width:50px"><option value="x" selected>X</option><option value="y">Y</option><option value="z">Z</option></select>
+                    </div>
+                </div>
+
+                <svg width="100%" height="235" viewBox="0 0 300 255" style="background:var(--surface); border:1px solid var(--border); border-radius:4px; margin-top: 10px;">
+                    <rect x="130" y="10" width="40" height="40" fill="var(--border2)" stroke="var(--accent)" stroke-width="2"/>
+                    <ellipse cx="150" cy="50" rx="35" ry="12" fill="var(--border)" stroke="var(--accent)" stroke-width="2"/>
+                    <path d="M 115 50 L 115 140 L 135 140 L 135 50 Z" fill="var(--border2)"/>
+                    <path d="M 185 50 L 185 140 L 165 140 L 165 50 Z" fill="var(--border2)"/>
+                    <circle cx="150" cy="140" r="15" fill="var(--dim)" stroke="var(--rapid)" stroke-width="2"/>
+                    <line x1="100" y1="140" x2="200" y2="140" stroke="var(--rapid)" stroke-width="1" stroke-dasharray="3"/>
+                    
+                    <rect x="135" y="140" width="30" height="40" fill="var(--dim)"/>
+                    <rect x="140" y="180" width="20" height="30" fill="var(--border2)" stroke="var(--texthi)" stroke-width="1"/>
+                    <rect x="146" y="210" width="8" height="35" fill="var(--dro)"/>
+
+                    <line x1="80" y1="50" x2="80" y2="140" stroke="var(--texthi)" stroke-dasharray="4"/>
+                    <line x1="80" y1="50" x2="115" y2="50" stroke="var(--texthi)" stroke-width="0.5"/>
+                    <line x1="80" y1="140" x2="115" y2="140" stroke="var(--texthi)" stroke-width="0.5"/>
+                    <text x="10" y="100" fill="var(--texthi)" font-size="11" font-family="monospace">Pivot Len</text>
+                    
+                    <line x1="80" y1="140" x2="80" y2="180" stroke="var(--texthi)" stroke-dasharray="4"/>
+                    <line x1="80" y1="180" x2="135" y2="180" stroke="var(--texthi)" stroke-width="0.5"/>
+                    <text x="5" y="165" fill="var(--texthi)" font-size="11" font-family="monospace">Spindle F.</text>
+
+                    <line x1="95" y1="180" x2="95" y2="210" stroke="var(--texthi)" stroke-dasharray="2"/>
+                    <text x="10" y="198" fill="var(--texthi)" font-size="10" font-family="monospace">Holder L.</text>
+                    <line x1="95" y1="210" x2="95" y2="245" stroke="var(--texthi)" stroke-dasharray="2"/>
+                    <text x="10" y="232" fill="var(--texthi)" font-size="10" font-family="monospace">Tool L.</text>
+
+                    <text x="200" y="45" fill="var(--accent)" font-size="12" font-family="monospace" font-weight="bold">⟳ PRIMARY</text>
+                    <text x="205" y="135" fill="var(--rapid)" font-size="12" font-family="monospace" font-weight="bold">⟲ SECONDARY</text>
+                </svg>
+
+                <div class="form-section" data-i18n="head_kin">HEAD KINEMATICS (mm)</div>
+                <div class="form-group">
+                    <label data-i18n="head_design">Head Design</label>
+                    <select id="cfg-head-style" style="width:160px">
+                        <option value="cantilever" data-i18n="cantilever" selected>Single Arm (Cantilever)</option>
+                        <option value="fork" data-i18n="fork">Double Arm (Fork)</option>
+                    </select>
+                </div>
+                <div class="form-group"><label data-i18n="pivot_offset">Pivot Offset (Base to Pivot)</label><input type="number" id="cfg-pivot" value="120"></div>
+                <div class="form-group"><label data-i18n="spindle_face">Spindle Face (Pivot to Holder)</label><input type="number" id="cfg-spindle" value="40"></div>
+
+                <div class="form-section" data-i18n="rot_limits">ROTARY LIMITS (degrees)</div>
+                <div class="form-group"><label data-i18n="amin_max">A-Axis Min / Max</label><div><input type="number" id="cfg-amin" value="-110" style="width:60px;"> / <input type="number" id="cfg-amax" value="110" style="width:60px;"></div></div>
+                <div class="form-group"><label data-i18n="bmin_max">B-Axis Min / Max</label><div><input type="number" id="cfg-bmin" value="-110" style="width:60px;"> / <input type="number" id="cfg-bmax" value="110" style="width:60px;"></div></div>
+                <div class="form-group"><label data-i18n="cmin_max">C-Axis Min / Max</label><div><input type="number" id="cfg-cmin" value="-360" style="width:60px;"> / <input type="number" id="cfg-cmax" value="360" style="width:60px;"></div></div>
+            </div>
+
+            <div class="modal-col">
+                <div class="form-section" data-i18n="detect_tools">DETECTED TOOLS IN G-CODE</div>
+                <div id="tool-list-container">
+                    <div style="color:var(--dim); font-style:italic; padding: 20px 0;" data-i18n="load_gcode_msg">Load a G-Code file to populate this list.<br><br>Tools found in the program will automatically cross-reference your JSON Tool Library.</div>
+                </div>
+            </div>
+            
+        </div>
+        <div style="padding: 15px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; background: rgba(128,128,128,0.1)">
+            <button id="btn-close-modal" style="background: transparent; border: none;" data-i18n="cancel">CANCEL</button>
+            <button id="btn-save-modal" style="background: var(--accent); color: #fff;" data-i18n="apply">APPLY & REBUILD</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// 0. GLOBALS AND VARIABLES DECLARED FIRST
+// ══════════════════════════════════════════════════════════════
+
+const translations = {
+    en: {
+        app_title: "BACKPLOT PRO + MACHINE PROFILER", config_btn: "CONFIGURATION", contrast: "CONTRAST",
+        load_file: "▸ LOAD FILE", click_drop: "Click or Drop File",
+        path_legend: "▸ PATH LEGEND", rapid: "G0 (Rapid)", feed: "G1 (Feed)", arc: "G2/G3 (Arc)",
+        file_stats: "▸ FILE STATS", file: "FILE", lines: "LINES", tools: "TOOLS", status: "STATUS",
+        live_dro: "▸ LIVE CONTROLLER DRO", play: "PLAY", pause: "PAUSE", reset: "RESET", speed: "SPEED",
+        manual_jog: "▸ MANUAL JOG", zero_axes: "⌖ ZERO AXES", jogging: "JOGGING",
+        modal_title: "MACHINE KINEMATICS & TOOL CONFIGURATION", import_btn: "IMPORT PROFILE", export_btn: "EXPORT PROFILE",
+        dyn_map: "DYNAMIC KINEMATIC MAPPING", pri_swivel: "Primary Swivel (Base)", sec_tilt: "Secondary Tilt (Fork)",
+        axis: "Axis:", around: "Around:", head_kin: "HEAD KINEMATICS (mm)", head_design: "Head Design",
+        cantilever: "Single Arm (Cantilever)", fork: "Double Arm (Fork)", pivot_offset: "Pivot Offset (Base to Pivot)",
+        spindle_face: "Spindle Face (Pivot to Holder)", rot_limits: "ROTARY LIMITS (degrees)",
+        amin_max: "A-Axis Min / Max", bmin_max: "B-Axis Min / Max", cmin_max: "C-Axis Min / Max",
+        detect_tools: "DETECTED TOOLS IN G-CODE", load_gcode_msg: "Load a G-Code file to populate this list.<br><br>Tools found in the program will automatically cross-reference your JSON Tool Library.",
+        cancel: "CANCEL", apply: "APPLY & REBUILD", found_lib: "✔ Found in Library", unsaved: "⚠ Unsaved / Default",
+        idle: "IDLE", loading: "LOADING...", loaded: "LOADED", running: "RUNNING", paused: "PAUSED", stopped: "STOPPED", finished: "FINISHED", error: "ERROR",
+        holder: "HOLDER", tool_stickout: "TOOL STICKOUT", length_abbr: "L:", dia_abbr: "D:"
+    },
+    fr: {
+        app_title: "BACKPLOT PRO + PROFILEUR MACHINE", config_btn: "CONFIGURATION", contrast: "CONTRASTE",
+        load_file: "▸ CHARGER FICHIER", click_drop: "Cliquez ou Glissez le Fichier",
+        path_legend: "▸ LÉGENDE", rapid: "G0 (Rapide)", feed: "G1 (Travail)", arc: "G2/G3 (Arc)",
+        file_stats: "▸ STATS DU FICHIER", file: "FICHIER", lines: "LIGNES", tools: "OUTILS", status: "STATUT",
+        live_dro: "▸ DRO CONTRÔLEUR EN DIRECT", play: "LECTURE", pause: "PAUSE", reset: "RÉINITIALISER", speed: "VITESSE",
+        manual_jog: "▸ JOG MANUEL", zero_axes: "⌖ ZÉRO AXES", jogging: "JOG MANUEL",
+        modal_title: "CINÉMATIQUE MACHINE & CONFIGURATION OUTILS", import_btn: "IMPORTER PROFIL", export_btn: "EXPORTER PROFIL",
+        dyn_map: "MAPPAGE CINÉMATIQUE DYNAMIQUE", pri_swivel: "Pivot Principal (Base)", sec_tilt: "Inclinaison Secondaire (Fourche)",
+        axis: "Axe :", around: "Autour de :", head_kin: "CINÉMATIQUE DE LA TÊTE (mm)", head_design: "Design de la Tête",
+        cantilever: "Bras Unique (Porte-à-faux)", fork: "Double Bras (Fourche)", pivot_offset: "Décalage Pivot (Base à Pivot)",
+        spindle_face: "Face Broche (Pivot à Mandrin)", rot_limits: "LIMITES ROTATIVES (degrés)",
+        amin_max: "Axe-A Min / Max", bmin_max: "Axe-B Min / Max", cmin_max: "Axe-C Min / Max",
+        detect_tools: "OUTILS DÉTECTÉS DANS LE G-CODE", load_gcode_msg: "Chargez un fichier G-Code pour remplir cette liste.<br><br>Les outils trouvés croiseront automatiquement votre bibliothèque JSON.",
+        cancel: "ANNULER", apply: "APPLIQUER ET RECONSTRUIRE", found_lib: "✔ Trouvé (Bibliothèque)", unsaved: "⚠ Non Sauvegardé",
+        idle: "EN ATTENTE", loading: "CHARGEMENT...", loaded: "CHARGÉ", running: "EN COURS", paused: "EN PAUSE", stopped: "ARRÊTÉ", finished: "TERMINÉ", error: "ERREUR",
+        holder: "PORTE-OUTIL", tool_stickout: "SORTIE D'OUTIL", length_abbr: "L:", dia_abbr: "D:"
+    }
+};
+
+let currentLang = localStorage.getItem('appLang') || 'en';
+let currentTheme = localStorage.getItem('appTheme') || 'dark';
+
+let config = {
+    priLet: 'c', priVec: 'z', 
+    secLet: 'a', secVec: 'x',
+    headStyle: 'cantilever',
+    pivotLen: 120, spindleFaceToPivot: 40, 
+    aMin: -110, aMax: 110, bMin: -110, bMax: 110, cMin: -360, cMax: 360
+};
+
+let toolLibrary = {}; 
+let tools = { "0": { holderLen: 65, holderDia: 50, toolLen: 45, toolDia: 8, matched: false } }; 
+let activeToolId = "0";
+let moveSequence = []; 
+let isPlaying = false, currentMoveIndex = 0, moveProgress = 0; 
+
+// ══════════════════════════════════════════════════════════════
+// 1. I18N DICTIONARY & THEME SETTINGS FUNCTIONS
+// ══════════════════════════════════════════════════════════════
+
+function applyLanguage(lang) {
+    currentLang = lang;
+    localStorage.setItem('appLang', lang);
+    document.getElementById('lang-select').value = lang;
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (translations[lang][key]) {
+            if(el.tagName === 'DIV' && el.innerHTML.includes('<br>')) el.innerHTML = translations[lang][key]; 
+            else el.innerText = translations[lang][key];
+        }
+    });
+    const statusText = document.getElementById('s-status').innerText;
+    Object.keys(translations.en).forEach(key => {
+        if(statusText === translations.en[key] || statusText === translations.fr[key]) {
+             document.getElementById('s-status').innerText = translations[lang][key];
+        }
+    });
+    
+    if(document.getElementById('tool-list-container')) populateToolUI(); 
+}
+
+document.getElementById('lang-select').addEventListener('change', (e) => applyLanguage(e.target.value));
+
+function applyTheme(theme) {
+    currentTheme = theme;
+    localStorage.setItem('appTheme', theme);
+    document.body.setAttribute('data-theme', theme);
+    
+    if(typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && scene) {
+        const isLight = theme === 'light';
+        renderer.setClearColor(isLight ? 0xe2e8f0 : 0x04080d, 1);
+        
+        if (typeof grid !== 'undefined' && grid) scene.remove(grid);
+        grid = new THREE.GridHelper(4000, 200, isLight ? 0xcbd5e1 : 0x14283f, isLight ? 0xcbd5e1 : 0x14283f); 
+        grid.rotation.x = Math.PI / 2; 
+        scene.add(grid);
+    }
+}
+
+document.getElementById('btn-theme').addEventListener('click', () => {
+    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+});
+
+
+// ══════════════════════════════════════════════════════════════
+// 2. THREE.JS SCENE SETUP
+// ══════════════════════════════════════════════════════════════
+const canvas = document.getElementById('vp');
+const vpWrap = document.getElementById('vp-wrap');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+let grid; 
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50000); 
+camera.position.set(0, -500, 400); camera.up.set(0, 0, 1);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.05;
+controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.DOLLY };
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8); dirLight.position.set(200, -200, 300); scene.add(dirLight);
+const fillLight = new THREE.DirectionalLight(0xffffff, 0.3); fillLight.position.set(-200, 200, -100); scene.add(fillLight);
+scene.add(new THREE.AxesHelper(150));
+
+let activeToolpath = new THREE.Group(); scene.add(activeToolpath);
+const raycaster = new THREE.Raycaster(); raycaster.params.Line.threshold = 2.0;
+const mouse = new THREE.Vector2();
+const targetIndicator = new THREE.AxesHelper(20); targetIndicator.visible = false; scene.add(targetIndicator);
+let indicatorTimeout, mmbDownTime = 0, mmbDownPos = { x: 0, y: 0 };
+
+vpWrap.addEventListener('pointerdown', (e) => { if (e.button === 1) { mmbDownTime = performance.now(); mmbDownPos = { x: e.clientX, y: e.clientY }; }});
+vpWrap.addEventListener('pointerup', (e) => {
+    if (e.button === 1 && Math.hypot(e.clientX - mmbDownPos.x, e.clientY - mmbDownPos.y) < 5 && (performance.now() - mmbDownTime) < 400) {
+        const rect = canvas.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects([activeToolpath, machineRam].filter(Boolean), true);
+        if (intersects.length > 0) {
+            controls.target.copy(intersects[0].point); controls.update();
+            targetIndicator.position.copy(intersects[0].point); targetIndicator.visible = true;
+            clearTimeout(indicatorTimeout); indicatorTimeout = setTimeout(() => { targetIndicator.visible = false; }, 1000);
+        }
+    }
+});
+
+function resize() {
+  const w = vpWrap.clientWidth, h = vpWrap.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+
+// ══════════════════════════════════════════════════════════════
+// 3. DYNAMIC KINEMATIC MESH GENERATION (WITH TOOL HOLDERS)
+// ══════════════════════════════════════════════════════════════
+const matCastIron = new THREE.MeshStandardMaterial({ color: 0x5a6a7c, metalness: 0.3, roughness: 0.7 });
+const matSteel = new THREE.MeshStandardMaterial({ color: 0x98a4b0, metalness: 0.7, roughness: 0.4 });
+const matHolder = new THREE.MeshStandardMaterial({ color: 0x334455, metalness: 0.5, roughness: 0.5 });
+const matTool = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.9, roughness: 0.2 });
+const matTip = new THREE.MeshStandardMaterial({ color: 0x00ffaa, metalness: 0.3, roughness: 0.5 }); 
+
+let machineRam, cAxisGroup, bAxisGroup, holderMesh, toolMesh, tipMesh;
+
+function rebuildMachineMesh() {
+    if (machineRam) scene.remove(machineRam);
+    machineRam = new THREE.Group(); scene.add(machineRam);
+
+    const ramMesh = new THREE.Mesh(new THREE.BoxGeometry(70, 70, 100), matCastIron);
+    ramMesh.position.set(0, 0, config.pivotLen + 80); machineRam.add(ramMesh);
+
+    cAxisGroup = new THREE.Group(); cAxisGroup.position.set(0, 0, config.pivotLen + 30); machineRam.add(cAxisGroup);
+    const forkBase = new THREE.Mesh(new THREE.CylinderGeometry(40, 40, 20, 32), matCastIron); forkBase.rotation.x = Math.PI / 2; cAxisGroup.add(forkBase);
+
+    const isSecY = config.secVec === 'y';
+    if (config.headStyle === 'fork') {
+        const armW = isSecY ? 50 : 18; const armD = isSecY ? 18 : 50;
+        const armGeo = new THREE.BoxGeometry(armW, armD, config.pivotLen + 10);
+        const armL = new THREE.Mesh(armGeo, matCastIron); armL.position.set(isSecY ? 0 : -35, isSecY ? -35 : 0, -config.pivotLen/2);
+        const armR = new THREE.Mesh(armGeo, matCastIron); armR.position.set(isSecY ? 0 : 35, isSecY ? 35 : 0, -config.pivotLen/2);
+        cAxisGroup.add(armL); cAxisGroup.add(armR);
+    } else if (config.headStyle === 'cantilever') {
+        const armW = isSecY ? 50 : 35; const armD = isSecY ? 35 : 50;
+        const armGeo = new THREE.BoxGeometry(armW, armD, config.pivotLen + 10);
+        const arm = new THREE.Mesh(armGeo, matCastIron); arm.position.set(isSecY ? 0 : 35, isSecY ? 35 : 0, -config.pivotLen/2); cAxisGroup.add(arm);
+        const motorGeo = new THREE.CylinderGeometry(15, 15, 30, 16);
+        const motor = new THREE.Mesh(motorGeo, matSteel);
+        if(isSecY) { motor.rotation.x = Math.PI/2; motor.position.set(0, -30, -config.pivotLen); } else { motor.rotation.z = Math.PI/2; motor.position.set(-30, 0, -config.pivotLen); }
+        cAxisGroup.add(motor);
+    }
+
+    bAxisGroup = new THREE.Group(); bAxisGroup.position.set(0, 0, -config.pivotLen); cAxisGroup.add(bAxisGroup);
+    const pivotMesh = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 88, 32), matSteel); 
+    if (isSecY) pivotMesh.rotation.x = Math.PI / 2; else pivotMesh.rotation.z = Math.PI / 2; bAxisGroup.add(pivotMesh);
+    
+    // Spindle Face
+    const spindleMesh = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, config.spindleFaceToPivot, 32), matSteel);
+    spindleMesh.rotation.x = Math.PI / 2; spindleMesh.position.set(0, 0, -config.spindleFaceToPivot / 2); bAxisGroup.add(spindleMesh);
+
+    // Fetch Tool Definition
+    const tDef = tools[activeToolId] || { holderLen: 65, holderDia: 50, toolLen: 45, toolDia: 8 };
+    
+    // 1. Tool Holder
+    const holderRadius = Math.max(1, tDef.holderDia / 2);
+    holderMesh = new THREE.Mesh(new THREE.CylinderGeometry(holderRadius, holderRadius * 0.75, tDef.holderLen, 32), matHolder);
+    holderMesh.rotation.x = Math.PI / 2;
+    holderMesh.position.set(0, 0, -(config.spindleFaceToPivot + (tDef.holderLen / 2)));
+    bAxisGroup.add(holderMesh);
+
+    // 2. Tool Stickout
+    const toolRadius = Math.max(1, tDef.toolDia / 2);
+    toolMesh = new THREE.Mesh(new THREE.CylinderGeometry(toolRadius, toolRadius, tDef.toolLen, 16), matTool);
+    toolMesh.rotation.x = Math.PI / 2;
+    toolMesh.position.set(0, 0, -(config.spindleFaceToPivot + tDef.holderLen + (tDef.toolLen / 2)));
+    bAxisGroup.add(toolMesh);
+
+    // 3. Tool Tip Point
+    tipMesh = new THREE.Mesh(new THREE.ConeGeometry(toolRadius, Math.max(2, toolRadius), 16), matTip);
+    tipMesh.rotation.x = -Math.PI / 2; 
+    tipMesh.position.set(0, 0, -(config.spindleFaceToPivot + tDef.holderLen + tDef.toolLen)); 
+    bAxisGroup.add(tipMesh);
+
+    // Always visible to allow manual jogging even without G-Code
+    machineRam.visible = true; 
+}
+rebuildMachineMesh();
+
+
+// ══════════════════════════════════════════════════════════════
+// 4. ANIMATION, KINEMATICS & MANUAL JOG
+// ══════════════════════════════════════════════════════════════
+const statusText = document.getElementById('s-status');
+const dro = {
+    x: document.getElementById('dro-x'), y: document.getElementById('dro-y'), z: document.getElementById('dro-z'),
+    a: document.getElementById('dro-a'), b: document.getElementById('dro-b'), c: document.getElementById('dro-c'),
+    f: document.getElementById('dro-f'), s: document.getElementById('dro-s'), t: document.getElementById('dro-t')
+};
+
+// Extracted Core Kinematics application (used by Playback AND Manual Jog)
+function applyKinematics(x, y, z, a, b, c, toolId) {
+    if (toolId !== activeToolId) { activeToolId = toolId; rebuildMachineMesh(); }
+
+    cAxisGroup.rotation.set(0, 0, 0); bAxisGroup.rotation.set(0, 0, 0);
+
+    const rotVals = { a: a, b: b, c: c };
+    cAxisGroup.rotation[config.priVec] = rotVals[config.priLet] * Math.PI / 180;
+    bAxisGroup.rotation[config.secVec] = rotVals[config.secLet] * Math.PI / 180;
+
+    machineRam.position.set(0, 0, 0); machineRam.updateMatrixWorld(true); 
+    const tipWorldPos = new THREE.Vector3(); tipMesh.getWorldPosition(tipWorldPos);
+    const shift = new THREE.Vector3(x, y, z).sub(tipWorldPos);
+    machineRam.position.copy(shift);
+
+    // Update DRO Texts
+    dro.x.innerText = x.toFixed(3); dro.y.innerText = y.toFixed(3); dro.z.innerText = z.toFixed(3);
+    dro.a.innerText = a.toFixed(3); dro.b.innerText = b.toFixed(3); dro.c.innerText = c.toFixed(3);
+    dro.t.innerText = "T" + activeToolId;
+    checkLimit(a, config.aMin, config.aMax, dro.a); checkLimit(b, config.bMin, config.bMax, dro.b); checkLimit(c, config.cMin, config.cMax, dro.c);
+
+    // Sync Jog Sliders to playback
+    if (isPlaying) {
+        document.getElementById('jog-x').value = x; document.getElementById('jog-x-val').value = x.toFixed(1);
+        document.getElementById('jog-y').value = y; document.getElementById('jog-y-val').value = y.toFixed(1);
+        document.getElementById('jog-z').value = z; document.getElementById('jog-z-val').value = z.toFixed(1);
+        document.getElementById('jog-a').value = a; document.getElementById('jog-a-val').value = a.toFixed(1);
+        document.getElementById('jog-b').value = b; document.getElementById('jog-b-val').value = b.toFixed(1);
+        document.getElementById('jog-c').value = c; document.getElementById('jog-c-val').value = c.toFixed(1);
+    }
+}
+
+// Manual Jog Event Setup
+['x','y','z','a','b','c'].forEach(axis => {
+    const slider = document.getElementById(`jog-${axis}`);
+    const input = document.getElementById(`jog-${axis}-val`);
+
+    const handleJog = (val) => {
+        if (isPlaying) { 
+            isPlaying = false; 
+            statusText.innerText = translations[currentLang].jogging; 
+            statusText.style.color = "var(--gold)"; 
+        }
+        slider.value = val; input.value = val; // keep synced
+
+        applyKinematics(
+            parseFloat(document.getElementById('jog-x').value), parseFloat(document.getElementById('jog-y').value), parseFloat(document.getElementById('jog-z').value),
+            parseFloat(document.getElementById('jog-a').value), parseFloat(document.getElementById('jog-b').value), parseFloat(document.getElementById('jog-c').value),
+            activeToolId
+        );
+    };
+    slider.addEventListener('input', (e) => handleJog(e.target.value));
+    input.addEventListener('change', (e) => handleJog(e.target.value));
+});
+
+document.getElementById('btn-jog-reset').addEventListener('click', () => {
+    ['x','y','z','a','b','c'].forEach(axis => {
+        document.getElementById(`jog-${axis}`).value = 0; document.getElementById(`jog-${axis}-val`).value = 0;
+    });
+    if(isPlaying) { isPlaying = false; statusText.innerText = translations[currentLang].jogging; statusText.style.color = "var(--gold)"; }
+    applyKinematics(0, 0, 0, 0, 0, 0, activeToolId);
+});
+
+
+document.getElementById('btn-play').addEventListener('click', () => {
+    if (moveSequence.length === 0) return;
+    if (currentMoveIndex >= moveSequence.length) resetAnimation();
+    isPlaying = true; statusText.innerText = translations[currentLang].running; statusText.style.color = "var(--cut)";
+});
+document.getElementById('btn-pause').addEventListener('click', () => { isPlaying = false; statusText.innerText = translations[currentLang].paused; statusText.style.color = "var(--gold)"; });
+document.getElementById('btn-reset').addEventListener('click', resetAnimation);
+document.getElementById('timeline').addEventListener('input', (e) => {
+    if (moveSequence.length === 0) return;
+    currentMoveIndex = Math.floor((parseFloat(e.target.value) / 100) * (moveSequence.length - 1));
+    moveProgress = 0; updateToolPosition(true);
+});
+
+function resetAnimation() {
+    isPlaying = false; currentMoveIndex = 0; moveProgress = 0; document.getElementById('timeline').value = 0;
+    if (moveSequence.length > 0) updateToolPosition(true);
+    statusText.innerText = translations[currentLang].stopped; statusText.style.color = "var(--rapid)";
+}
+
+function lerp(start, end, amt) { return (1 - amt) * start + amt * end; }
+function checkLimit(val, min, max, el) { if (val < min || val > max) el.classList.add('dro-error'); else el.classList.remove('dro-error'); }
+
+function updateToolPosition(forceUpdate = false) {
+    if ((!isPlaying || moveSequence.length === 0) && !forceUpdate) return;
+    if (currentMoveIndex >= moveSequence.length) { isPlaying = false; statusText.innerText = translations[currentLang].finished; statusText.style.color = "var(--accent)"; return; }
+
+    const move = moveSequence[currentMoveIndex];
+    let dist = Math.sqrt(Math.pow(move.end.x-move.start.x,2) + Math.pow(move.end.y-move.start.y,2) + Math.pow(move.end.z-move.start.z,2));
+    if (dist === 0) dist = Math.sqrt(Math.pow(move.end.a-move.start.a,2) + Math.pow(move.end.b-move.start.b,2) + Math.pow(move.end.c-move.start.c,2));
+    
+    const speed = (move.type === 'G0') ? parseFloat(document.getElementById('speed-slider').value) * 8 : parseFloat(document.getElementById('speed-slider').value); 
+    const step = (dist === 0) ? 1 : (speed / dist);
+
+    if (!forceUpdate) moveProgress += step;
+    if (moveProgress >= 1.0) { moveProgress = 0; currentMoveIndex++; if (currentMoveIndex < moveSequence.length) updateToolPosition(true); return; } 
+
+    const curVals = {
+        x: lerp(move.start.x, move.end.x, moveProgress), y: lerp(move.start.y, move.end.y, moveProgress), z: lerp(move.start.z, move.end.z, moveProgress),
+        a: lerp(move.start.a, move.end.a, moveProgress), b: lerp(move.start.b, move.end.b, moveProgress), c: lerp(move.start.c, move.end.c, moveProgress)
+    };
+
+    applyKinematics(curVals.x, curVals.y, curVals.z, curVals.a, curVals.b, curVals.c, move.tool);
+    
+    if (currentMoveIndex % 3 === 0 || forceUpdate) { 
+        document.getElementById('timeline').value = (currentMoveIndex / moveSequence.length) * 100;
+        dro.f.innerText = move.f; dro.s.innerText = move.s;
+    }
+}
+
+function animate() { requestAnimationFrame(animate); updateToolPosition(); controls.update(); renderer.render(scene, camera); }
+animate();
+
+
+// ══════════════════════════════════════════════════════════════
+// 5. G-CODE PARSER & FILE HANDLING
+// ══════════════════════════════════════════════════════════════
+function parseGCode(gcodeText) {
+  let state = { x: 0, y: 0, z: 0, a: 0, b: 0, c: 0, f: 0, s: 0, tool: "0", motionMode: 'G0', positioning: 'G90', isFirstMove: true };
+  const paths = { rapid: [], cut: [], arc: [] };
+  moveSequence = []; tools = {}; 
+  let bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity };
+
+  const lines = gcodeText.split(/\r\n|\n|\r/); 
+  const regexNum = /[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/;
+  const stripComments = (line) => line.split(';')[0].replace(/\(.*?\)/g, '').trim().toUpperCase();
+
+  for (let i = 0; i < lines.length; i++) {
+      let line = stripComments(lines[i]);
+      const toolMatch = line.match(/T[\s=]*(?:"([^"]+)"|(\d+))/);
+      if (toolMatch) {
+          const tId = toolMatch[1] || toolMatch[2];
+          if(!tools[tId]) {
+              if(toolLibrary[tId]) tools[tId] = { ...toolLibrary[tId], matched: true };
+              else tools[tId] = { holderLen: 65, holderDia: 50, toolLen: 45, toolDia: 8, matched: false };
+          }
+      }
+  }
+  if (Object.keys(tools).length === 0) tools["0"] = { holderLen: 65, holderDia: 50, toolLen: 45, toolDia: 8, matched: false };
+  populateToolUI();
+
+  for (let i = 0; i < lines.length; i++) {
+    let line = stripComments(lines[i]); if (!line) continue;
+    const motionMatch = line.match(/(?:^|[^a-zA-Z])G(0?[0-3])(?!\d)/); if (motionMatch) state.motionMode = 'G' + parseInt(motionMatch[1], 10);
+    const posMatch = line.match(/(?:^|[^a-zA-Z])G(9[01])(?!\d)/); if (posMatch) state.positioning = 'G' + posMatch[1];
+    const fMatch = line.match(/F[\s=]*([-\d.]+)/); if (fMatch) state.f = parseFloat(fMatch[1]);
+    const sMatch = line.match(/S[\s=]*(\d+)/); if (sMatch) state.s = parseInt(sMatch[1], 10);
+    const tMatch = line.match(/T[\s=]*(?:"([^"]+)"|(\d+))/); if (tMatch) state.tool = tMatch[1] || tMatch[2];
+
+    let hasMovement = false; let target = { ...state }; 
+    const parseVal = (char) => {
+      const match = line.match(new RegExp(char + '[\\s=]*(' + regexNum.source + ')'));
+      if (match) { hasMovement = true; const val = parseFloat(match[1]); return state.positioning === 'G90' ? val : state[char.toLowerCase()] + val; }
+      return target[char.toLowerCase()];
+    };
+
+    target.x = parseVal('X'); target.y = parseVal('Y'); target.z = parseVal('Z');
+    target.a = parseVal('A'); target.b = parseVal('B'); target.c = parseVal('C');
+
+    if (hasMovement) {
+      if (!state.isFirstMove) {
+        const segment = [ state.x, state.y, state.z, target.x, target.y, target.z ];
+        if (state.motionMode === 'G0') paths.rapid.push(...segment); else if (state.motionMode === 'G1') paths.cut.push(...segment); else paths.arc.push(...segment);
+        moveSequence.push({
+            start: { x: state.x, y: state.y, z: state.z, a: state.a, b: state.b, c: state.c },
+            end: { x: target.x, y: target.y, z: target.z, a: target.a, b: target.b, c: target.c },
+            f: state.f, s: state.s, tool: state.tool, type: state.motionMode
+        });
+        bounds.minX = Math.min(bounds.minX, target.x); bounds.maxX = Math.max(bounds.maxX, target.x); bounds.minY = Math.min(bounds.minY, target.y); bounds.maxY = Math.max(bounds.maxY, target.y); bounds.minZ = Math.min(bounds.minZ, target.z); bounds.maxZ = Math.max(bounds.maxZ, target.z);
+      }
+      state.x = target.x; state.y = target.y; state.z = target.z; state.a = target.a; state.b = target.b; state.c = target.c; state.isFirstMove = false;
+    }
+  }
+  
+  buildToolpathGeometries(paths, bounds);
+  document.getElementById('s-lines').innerText = lines.length;
+  document.getElementById('s-status').innerText = translations[currentLang].loaded;
+  document.getElementById('s-status').style.color = "var(--cut)";
+  activeToolId = Object.keys(tools)[0];
+  rebuildMachineMesh(); 
+  resetAnimation();
+}
+
+function buildToolpathGeometries(paths, bounds) {
+  scene.remove(activeToolpath); activeToolpath = new THREE.Group();
+  
+  if (paths.rapid.length) activeToolpath.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(paths.rapid, 3)), new THREE.LineBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.4 })));
+  if (paths.cut.length) activeToolpath.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(paths.cut, 3)), new THREE.LineBasicMaterial({ color: 0x00e87a })));
+  if (paths.arc.length) activeToolpath.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(paths.arc, 3)), new THREE.LineBasicMaterial({ color: 0xc87dff })));
+  
+  scene.add(activeToolpath);
+
+  if (bounds.minX !== Infinity) {
+    const cx = (bounds.maxX + bounds.minX) / 2, cy = (bounds.maxY + bounds.minY) / 2, cz = (bounds.maxZ + bounds.minZ) / 2;
+    const size = Math.max(150, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, bounds.maxZ - bounds.minZ);
+    controls.target.set(cx, cy, cz); camera.position.set(cx, cy - size, cz + size * 0.8); controls.update();
+  }
+}
+
+function populateToolUI() {
+    const container = document.getElementById('tool-list-container');
+    if(!container) return; 
+    
+    container.innerHTML = '';
+    const keys = Object.keys(tools);
+    document.getElementById('s-tools').innerText = keys.length;
+    
+    keys.forEach(id => {
+        const row = document.createElement('div'); row.className = 'tool-row';
+        const matchLabel = tools[id].matched 
+            ? `<span class="tool-match">${translations[currentLang].found_lib}</span>` 
+            : `<span class="tool-nomatch">${translations[currentLang].unsaved}</span>`;
+        
+        row.innerHTML = `
+            ${matchLabel}
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
+                <div class="tool-id" title="T${id}">T${id}</div>
+            </div>
+            <div class="tool-inputs">
+                <span class="tool-hdr">${translations[currentLang].holder}</span>
+                <span style="color:var(--dim)">${translations[currentLang].length_abbr}</span><input type="number" id="thl-${id}" value="${tools[id].holderLen}">
+                <span style="color:var(--dim)">${translations[currentLang].dia_abbr}</span><input type="number" id="thd-${id}" value="${tools[id].holderDia}">
+            </div>
+            <div class="tool-inputs" style="margin-top:2px;">
+                <span class="tool-hdr">${translations[currentLang].tool_stickout}</span>
+                <span style="color:var(--dim)">${translations[currentLang].length_abbr}</span><input type="number" id="ttl-${id}" value="${tools[id].toolLen}">
+                <span style="color:var(--dim)">${translations[currentLang].dia_abbr}</span><input type="number" id="ttd-${id}" value="${tools[id].toolDia}">
+            </div>
+        `;
+        container.appendChild(row);
+    });
+}
+
+function handleFile(file) {
+    if (!file) return;
+    document.getElementById('s-file').innerText = file.name;
+    document.getElementById('s-status').innerText = translations[currentLang].loading;
+    document.getElementById('s-status').style.color = "var(--gold)";
+    
+    const reader = new FileReader(); 
+    reader.onload = (ev) => {
+        setTimeout(() => {
+            try { parseGCode(ev.target.result); } 
+            catch (err) {
+                console.error(err);
+                alert("Error Parsing G-Code:\n" + err.message);
+                document.getElementById('s-status').innerText = translations[currentLang].error;
+                document.getElementById('s-status').style.color = "var(--rapid)";
+            }
+        }, 50);
+    }; 
+    reader.readAsText(file);
+}
+
+document.getElementById('file-input').addEventListener('change', function(e) { handleFile(e.target.files[0]); e.target.value = ''; });
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = "var(--accent)"; });
+dropZone.addEventListener('dragleave', (e) => { e.preventDefault(); dropZone.style.borderColor = "var(--border2)"; });
+dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.style.borderColor = "var(--border2)"; if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+
+// ─── CONFIGURATION MODAL & JSON IMPORT/EXPORT ───
+const modalOverlay = document.getElementById('modal-overlay');
+document.getElementById('btn-config').addEventListener('click', () => modalOverlay.style.display = 'flex');
+document.getElementById('btn-close-modal').addEventListener('click', () => modalOverlay.style.display = 'none');
+
+// Update UI limits based on configuration
+function updateJogLimits() {
+    document.getElementById('jog-a').min = config.aMin; document.getElementById('jog-a').max = config.aMax;
+    document.getElementById('jog-b').min = config.bMin; document.getElementById('jog-b').max = config.bMax;
+    document.getElementById('jog-c').min = config.cMin; document.getElementById('jog-c').max = config.cMax;
+}
+
+function syncConfigFromUI() {
+    config.priLet = document.getElementById('cfg-pri-let').value; config.priVec = document.getElementById('cfg-pri-vec').value;
+    config.secLet = document.getElementById('cfg-sec-let').value; config.secVec = document.getElementById('cfg-sec-vec').value;
+    config.headStyle = document.getElementById('cfg-head-style').value;
+    config.pivotLen = parseFloat(document.getElementById('cfg-pivot').value);
+    config.spindleFaceToPivot = parseFloat(document.getElementById('cfg-spindle').value);
+    config.aMin = parseFloat(document.getElementById('cfg-amin').value); config.aMax = parseFloat(document.getElementById('cfg-amax').value);
+    config.bMin = parseFloat(document.getElementById('cfg-bmin').value); config.bMax = parseFloat(document.getElementById('cfg-bmax').value);
+    config.cMin = parseFloat(document.getElementById('cfg-cmin').value); config.cMax = parseFloat(document.getElementById('cfg-cmax').value);
+    
+    Object.keys(tools).forEach(id => {
+        const hlInput = document.getElementById(`thl-${id}`);
+        const hdInput = document.getElementById(`thd-${id}`);
+        const tlInput = document.getElementById(`ttl-${id}`);
+        const tdInput = document.getElementById(`ttd-${id}`);
+        if(hlInput && hdInput && tlInput && tdInput) {
+            const hl = parseFloat(hlInput.value), hd = parseFloat(hdInput.value);
+            const tl = parseFloat(tlInput.value), td = parseFloat(tdInput.value);
+            tools[id].holderLen = hl; tools[id].holderDia = hd;
+            tools[id].toolLen = tl; tools[id].toolDia = td;
+            toolLibrary[id] = { holderLen: hl, holderDia: hd, toolLen: tl, toolDia: td }; 
+        }
+    });
+    updateJogLimits();
+}
+
+function syncUIToConfig() {
+    document.getElementById('cfg-pri-let').value = config.priLet; document.getElementById('cfg-pri-vec').value = config.priVec;
+    document.getElementById('cfg-sec-let').value = config.secLet; document.getElementById('cfg-sec-vec').value = config.secVec;
+    document.getElementById('cfg-head-style').value = config.headStyle;
+    document.getElementById('cfg-pivot').value = config.pivotLen;
+    document.getElementById('cfg-spindle').value = config.spindleFaceToPivot;
+    document.getElementById('cfg-amin').value = config.aMin; document.getElementById('cfg-amax').value = config.aMax;
+    document.getElementById('cfg-bmin').value = config.bMin; document.getElementById('cfg-bmax').value = config.bMax;
+    document.getElementById('cfg-cmin').value = config.cMin; document.getElementById('cfg-cmax').value = config.cMax;
+    updateJogLimits();
+}
+
+document.getElementById('btn-save-modal').addEventListener('click', () => {
+    syncConfigFromUI();
+    modalOverlay.style.display = 'none';
+    rebuildMachineMesh(); 
+    updateToolPosition(true); 
+});
+
+document.getElementById('btn-export-profile').addEventListener('click', () => {
+    syncConfigFromUI(); 
+    const profileData = { kinematics: config, toolLibrary: toolLibrary };
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(profileData, null, 2));
+    const dlAnchorElem = document.createElement('a');
+    dlAnchorElem.setAttribute("href", dataStr);
+    dlAnchorElem.setAttribute("download", "Machine_Profile.json");
+    dlAnchorElem.click();
+});
+
+document.getElementById('btn-import-profile').addEventListener('click', () => { document.getElementById('profile-input').click(); });
+document.getElementById('profile-input').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        try {
+            const profile = JSON.parse(ev.target.result);
+            if(profile.kinematics) Object.assign(config, profile.kinematics);
+            if(profile.toolLibrary) {
+                Object.keys(profile.toolLibrary).forEach(tid => {
+                    const t = profile.toolLibrary[tid];
+                    if(t.len !== undefined && t.holderLen === undefined) {
+                        t.holderLen = 65; t.holderDia = 50;
+                        t.toolLen = t.len; t.toolDia = t.dia;
+                    }
+                });
+                toolLibrary = profile.toolLibrary;
+            }
+            syncUIToConfig(); 
+
+            if (Object.keys(tools).length > 0) {
+                Object.keys(tools).forEach(id => {
+                    if(toolLibrary[id]) {
+                        tools[id].holderLen = toolLibrary[id].holderLen;
+                        tools[id].holderDia = toolLibrary[id].holderDia;
+                        tools[id].toolLen = toolLibrary[id].toolLen;
+                        tools[id].toolDia = toolLibrary[id].toolDia;
+                        tools[id].matched = true;
+                    }
+                });
+                populateToolUI();
+                rebuildMachineMesh();
+                updateToolPosition(true);
+            }
+            alert("Profile Loaded!");
+        } catch(err) { alert("Error parsing JSON Profile: " + err.message); }
+    };
+    reader.readAsText(file);
+    e.target.value = ''; 
+});
+
+// ══════════════════════════════════════════════════════════════
+// 6. INITIALIZATION 
+// ══════════════════════════════════════════════════════════════
+syncUIToConfig();
+applyLanguage(currentLang);
+applyTheme(currentTheme);
+</script>
+</body>
+</html>
